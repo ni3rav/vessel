@@ -16,6 +16,11 @@ COPY packages/r2/package.json packages/r2/package.json
 # Install only dependencies needed by worker and its workspace deps
 RUN pnpm install --frozen-lockfile --filter @vessel/worker...
 
+# Exact varlock version from the installed package. Its package.json is not a
+# package export, so read the file directly instead of require().
+RUN mkdir -p /prod \
+  && node -e 'const fs=require("fs"); const version=JSON.parse(fs.readFileSync("/repo/apps/worker/node_modules/varlock/package.json","utf8")).version; fs.writeFileSync("/prod/varlock-version", version);'
+
 # Copy sources and build worker (build script also builds @vessel/r2)
 COPY apps/worker apps/worker
 COPY packages/r2 packages/r2
@@ -46,8 +51,14 @@ RUN mkdir -p /data/output /data/temp && chown -R worker:worker /data
 
 WORKDIR /app
 
-# Copy only bundled worker output
+# Bundled worker, schema, and the varlock CLI that validates injected env at boot.
+# Azure Container Apps injects secrets into the environment; no .env file is copied.
 COPY --from=builder /prod/dist ./dist
+COPY --from=builder /repo/apps/worker/.env.schema ./.env.schema
+COPY --from=builder /prod/varlock-version /tmp/varlock-version
+RUN npm install -g "varlock@$(tr -d '\n' < /tmp/varlock-version)" \
+  && rm /tmp/varlock-version \
+  && chown worker:worker ./.env.schema
 
 # Switch to non-root user
 USER worker
@@ -61,5 +72,5 @@ ENV OUTPUT_DIR=/data/output \
     LOG_LEVEL=info \
     NODE_ENV=production
 
-# Accept job payload via stdin
-ENTRYPOINT ["node", "dist/index.js"]
+# Validate .env.schema, then run one Service Bus message. Child exit 0/1 is forwarded.
+ENTRYPOINT ["varlock", "run", "--", "node", "dist/index.js"]

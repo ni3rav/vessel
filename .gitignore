@@ -16,4 +16,5 @@ coverage
 # env files
 .env*
 !.env.example
+!.env.schema
 .vercel

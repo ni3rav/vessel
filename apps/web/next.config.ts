@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { varlockNextConfigPlugin } from "@varlock/nextjs-integration/plugin";
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@vessel/r2"],
@@ -7,4 +8,4 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@azure/service-bus", "@azure/core-amqp", "rhea", "rhea-promise"],
 };
 
-export default nextConfig;
+export default varlockNextConfigPlugin()(nextConfig);
